@@ -1,0 +1,85 @@
+name: Build Companion APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Generate Cute Pet Launcher Icons
+        run: |
+          pip install -q pillow
+          python3 - << 'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          def draw_pet_icon(sz):
+              img = Image.new("RGBA", (sz, sz), (168, 198, 224, 255))
+              d = ImageDraw.Draw(img)
+              # Sky gradient
+              for y in range(sz):
+                  t = y / sz
+                  r = int(120 + 80 * t)
+                  g = int(156 + 62 * t)
+                  b = int(202 + 28 * t)
+                  d.line([(0, y), (sz, y)], fill=(r, g, b, 255))
+              # Cat ears
+              d.polygon([(int(sz*0.24), int(sz*0.38)), (int(sz*0.30), int(sz*0.14)), (int(sz*0.44), int(sz*0.28))], fill=(216, 186, 108, 255))
+              d.polygon([(int(sz*0.28), int(sz*0.35)), (int(sz*0.31), int(sz*0.20)), (int(sz*0.40), int(sz*0.29))], fill=(224, 150, 156, 255))
+              d.polygon([(int(sz*0.76), int(sz*0.38)), (int(sz*0.70), int(sz*0.14)), (int(sz*0.56), int(sz*0.28))], fill=(216, 186, 108, 255))
+              d.polygon([(int(sz*0.72), int(sz*0.35)), (int(sz*0.69), int(sz*0.20)), (int(sz*0.60), int(sz*0.29))], fill=(224, 150, 156, 255))
+              # Round golden face
+              d.ellipse([int(sz*0.16), int(sz*0.20), int(sz*0.84), int(sz*0.88)], fill=(238, 212, 134, 255), outline=(196, 168, 92, 255), width=max(1, sz//48))
+              # Eyes
+              d.ellipse([int(sz*0.32), int(sz*0.43), int(sz*0.44), int(sz*0.57)], fill=(28, 34, 52, 255))
+              d.ellipse([int(sz*0.56), int(sz*0.43), int(sz*0.68), int(sz*0.57)], fill=(28, 34, 52, 255))
+              # Eye highlights
+              d.ellipse([int(sz*0.35), int(sz*0.46), int(sz*0.39), int(sz*0.50)], fill=(255, 255, 255, 255))
+              d.ellipse([int(sz*0.59), int(sz*0.46), int(sz*0.63), int(sz*0.50)], fill=(255, 255, 255, 255))
+              # Blush
+              d.ellipse([int(sz*0.24), int(sz*0.58), int(sz*0.36), int(sz*0.66)], fill=(242, 168, 168, 150))
+              d.ellipse([int(sz*0.64), int(sz*0.58), int(sz*0.76), int(sz*0.66)], fill=(242, 168, 168, 150))
+              # Smile
+              d.arc([int(sz*0.40), int(sz*0.56), int(sz*0.60), int(sz*0.72)], 10, 170, fill=(32, 32, 36, 255), width=max(2, sz//34))
+              return img
+
+          res = "app/src/main/res"
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+          for folder, sz in sizes.items():
+              p = os.path.join(res, folder)
+              os.makedirs(p, exist_ok=True)
+              im = draw_pet_icon(sz)
+              im.save(os.path.join(p, "ic_launcher.png"))
+              im.save(os.path.join(p, "ic_launcher_round.png"))
+          print("Pet icons generated!")
+          PY
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload Companion APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-Companion-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
